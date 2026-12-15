@@ -1,0 +1,22 @@
+diff --git a/server/split.py b/server/split.py
+index 3fd19b6..7107fa7 100644
+--- a/server/split.py
++++ b/server/split.py
+@@ -13,7 +13,7 @@ def split_snippet(code: str) -> SplitSnippet:
+     Splits a code snippet into a header (imports) and body.
+ 
+     - Header: all lines at the top that are 'import ...' or blank before the first non-import line.
+-      If any import starts with 'import Mathlib', include a single 'import Mathlib' at the top of the header.
++      Keep targeted Mathlib imports separate from an explicit full import.
+       Other imports follow in their original order, without duplicates.
+     - Body: the rest of the code starting from the first non-import/non-blank line.
+     """
+@@ -34,7 +34,7 @@ def split_snippet(code: str) -> SplitSnippet:
+     seen: set[str] = set()
+     has_mathlib = False
+     for line in import_lines:
+-        if line.startswith("import Mathlib"):
++        if line == "import Mathlib":
+             has_mathlib = True
+         else:
+             if line not in seen:

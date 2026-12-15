@@ -1,0 +1,15 @@
+{
+  "guest": {"cpu_kind": "shared", "cpus": 2, "memory_mb": 4096},
+  "env": {"LEAN_SERVER_MAX_REPL_MEM": "8G"},
+  "metadata": {"lean_byom": "true"},
+  "restart": {"policy": "on-failure"},
+  "services": [
+    {
+      "protocol": "tcp",
+      "internal_port": 8000,
+      "autostart": true,
+      "autostop": "suspend",
+      "ports": [{"port": 8443, "handlers": ["tls", "http"]}]
+    }
+  ]
+}
