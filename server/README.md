@@ -29,6 +29,25 @@ The [patch](kimina-split.patch) preserves imports such as
 entire library. Kimina restores source positions using the original
 header length.
 
+## Mathlib variants
+
+Choose the variant at build time. Both use the same API and work offline.
+
+| Build argument | Available imports |
+| --- | --- |
+| `MATHLIB=slim` | `MathlibSlim`, the four modules it imports and their dependencies. |
+| `MATHLIB=full` (Dockerfile default) | All of Mathlib, including `import Mathlib`, plus `MathlibSlim`. |
+
+[**MathlibSlim.lean**](MathlibSlim.lean) lists the showcase imports, one
+per line. It covers natural primes, polynomial identities, linear arithmetic
+and numeric normalization. The [example](../examples/Slim.lean) exercises
+all four. Use specific imports or `import MathlibSlim` on slim workers.
+Neither `import Mathlib` nor `import Mathlib.Tactic` is available there.
+
+The [setup patch](kimina-setup.patch) passes the selected modules to
+Mathlib’s cache and to Lake. An unrestricted `lake build` would rebuild
+the whole library. The image build checks the showcase proof before packaging.
+
 ## Runtime configuration
 
 On Fly and Hetzner, Kimina listens on port 8000. Fly terminates TLS on port 8443. On Hetzner,

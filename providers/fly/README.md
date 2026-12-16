@@ -3,9 +3,9 @@
 BYOM adds one Lean Machine to an existing app. Other Machines can share
 the app. Reserve port 8443 for this worker.
 
-**Current limitation.** Fly could not unpack the full Mathlib image
-(9.47 GB expanded). Use [Hetzner](../hetzner/README.md) for this image.
-The steps below require an image that fits on Fly.
+Use the [slim image](../../server/README.md#mathlib-variants) for Fly.
+The full image expanded to 9.47 GB and failed to unpack. Use Hetzner
+or Slurm for full Mathlib.
 
 ## 1. Prepare the app
 
@@ -41,8 +41,9 @@ fly tokens create deploy --app "$FLY_APP" --expiry 2h > "$HOME/byom.token"
 The build and BYOM commands can run on another computer or in another shell.
 Place the token at `$HOME/byom.token` on the runner or adjust the path.
 Build from the repository root with the app token. Fly builds remotely and
-pushes the image to the app's registry. Copy the SHA-256 digest from the
-push output. You can skip the build if you already have a pinned image.
+pushes the image to the app's registry. On the `pushing manifest for` line, copy
+the 64 hexadecimal digits after `@sha256:`. Ignore layer hashes.
+Skip this step if you already have a pinned image.
 The runner needs neither Docker nor Podman.
 
 ```sh
@@ -51,8 +52,8 @@ export FLY_API_TOKEN="$(cat "$HOME/byom.token")"
 fly deploy . --config providers/fly/fly.toml --app "$FLY_APP" --remote-only --build-only --push
 ```
 
-`fly.toml` points Fly to the Dockerfile for the build. The settings for
-Machines live in [machine.json](machine.json), which defaults to two
+[fly.toml](fly.toml) selects the Dockerfile and `MATHLIB=slim`.
+Machine settings live in [machine.json](machine.json), which defaults to two
 shared CPUs and 4 GiB of RAM.
 
 ## 3. Create and start the worker
@@ -66,6 +67,8 @@ the token. Set `IMAGE` to the pinned release from the build.
 `--region REGION` to place it outside `fra`. BYOM generates a worker API key
 for a new Machine, or takes one from `LEAN_API_KEY` if you supply it.
 The staged Machine keeps that key across image updates and restarts.
+On a cold start the first proof can take over a minute. Wait for the
+credentials before sending requests.
 
 ```sh
 export FLY_APP=YOUR-APP

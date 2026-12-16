@@ -65,7 +65,7 @@ select_machine() {
     fi
     case "$action" in
       stop|destroy|status) ;;
-      *) fail "Machine $instance was not found in $app." ;;
+      *) fail "Machine $instance was not found in $app. Check fly logs --app $app --instance $instance --no-tail." ;;
     esac
   fi
   state=$(jq -r '.state // empty' <<< "$machine")
@@ -83,13 +83,16 @@ check_route() {
 }
 
 wait_for_staging() {
-  if [[ "$state" == created ]]; then
-    echo "Waiting for Fly to prepare Machine $id..."
-    fly machine wait "$id" --app "$app" --state stopped --wait-timeout 5m ||
-      fail "Staging failed. Run fly logs --app $app --instance $id --no-tail to check the image pull."
+  [[ "$state" == created ]] || return 0
+  echo "Waiting for Fly to prepare Machine $id..."
+  # A single fly machine wait can expire during a successful image pull.
+  local deadline=$((SECONDS + 300))
+  while [[ "$state" == created ]] && ((SECONDS < deadline)); do
+    sleep 5
     select_machine
-    [[ "$state" == stopped ]] || fail "Machine $id did not finish staging."
-  fi
+  done
+  [[ "$state" == stopped ]] ||
+    fail "Staging failed. Run fly logs --app $app --instance $instance --no-tail to check the image pull."
 }
 
 cordon() {

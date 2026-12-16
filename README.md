@@ -16,8 +16,9 @@ You can set up the provider account on another computer.
 | [Hetzner Cloud](providers/hetzner/README.md) | Project and Read & Write token | `hcloud`, OpenSSH, `tar`, `curl` and `jq` |
 | [Slurm](providers/hpc/README.md) ([FAU](providers/hpc/FAU.md)) | SSH access to login and compute nodes | OpenSSH, `curl` and `jq` |
 
-The full Mathlib image runs on Hetzner and Slurm. On Fly, it failed to
-unpack. See the [Fly guide](providers/fly/README.md) before building.
+The [slim image](server/README.md#mathlib-variants) supports the
+[examples](examples/README.md) on all three providers. Choose the full
+image on Hetzner or Slurm if you need arbitrary Mathlib imports.
 
 Use a published amd64 image pinned as `REGISTRY/IMAGE@sha256:DIGEST`.
 Fly can build the [server image](server/Dockerfile) remotely. The runner

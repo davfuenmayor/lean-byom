@@ -18,9 +18,10 @@ bash test/hpc.sh
 
 Use the URL and API key from `start`. On Slurm,
 keep the SSH tunnel open and run the test in another terminal.
-From the repository root, run all four [examples](../examples/README.md)
+From the repository root, run all five [examples](../examples/README.md)
 with Bash, `curl` and `jq`. The suite checks a valid proof, a targeted
-Mathlib import, an admitted proof and an error on line 3.
+Mathlib import, an admitted proof, an error on line 3 and the four
+showcase proofs using `MathlibSlim`.
 
 ```bash
 export LEAN_URL=https://YOUR-HOST

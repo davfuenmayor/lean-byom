@@ -1,0 +1,20 @@
+--- a/setup.sh
++++ b/setup.sh
+@@ -49,8 +49,15 @@
+   pushd "$name"
+     git checkout "${branch}"
++    local targets=()
+     if [ "$name" = "mathlib4" ]; then
+-      lake exe cache get
++      case "$MATHLIB" in
++        slim) mapfile -t targets < <(awk '/^import / {print $2}' /tmp/MathlibSlim.lean)
++              (( ${#targets[@]} > 0 )) ;;
++        full) targets=(Mathlib) ;;
++        *) echo "Expected MATHLIB=slim or full" >&2; exit 1 ;;
++      esac
++      lake exe cache get "${targets[@]}"
+     fi
+-    lake build
++    lake build "${targets[@]}"
+     if [ "$upd_manifest" = "true" ]; then
+       jq '.packages |= map(.type="path"|del(.url)|.dir=".lake/packages/"+.name)' \

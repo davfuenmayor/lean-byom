@@ -3,3 +3,7 @@
 !server/Dockerfile
 !server/KIMINA-LICENSE
 !server/kimina-split.patch
+!server/MathlibSlim.lean
+!server/kimina-setup.patch
+!examples/
+!examples/Slim.lean

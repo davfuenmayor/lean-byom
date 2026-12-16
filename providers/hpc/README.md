@@ -37,7 +37,8 @@ work-dir=/shared/your-directory
 image=/shared/images/lean-byom.sif
 ```
 
-Choose one image source built from the [server Dockerfile](../../server/Dockerfile).
+Choose a [Mathlib variant](../../server/README.md#mathlib-variants).
+Both use the same [Dockerfile](../../server/Dockerfile).
 
 | `image` value | What `create` does |
 | --- | --- |
@@ -118,6 +119,8 @@ The original SIF remains in place.
 | --- | --- |
 | Quota or write failure | Check space and file counts. Pick a writable shared `work-dir`. Node-local scratch cannot hold the staged image. |
 | Conversion failed | Read `.lean-byom/stage.log` on the cluster. Check the registry, proxy, module and Slurm allocation. |
+| Cold startup | On shared storage the first proof can take tens of seconds. BYOM allows up to 90 seconds per startup probe within the overall `wait` limit. |
+| Too many open files | Check `ulimit -Sn` and `ulimit -Hn` inside the job. A 4,096-file hard limit was insufficient to load Lake in our build environment. Ask the site about higher limits if needed. |
 | Pending or timed out | Check `squeue --me` on the login host. A timeout can leave a job queued. Reconnect by ID. |
 | Running but unreachable | Read the printed job log. From the runner, try `ssh NODE hostname` while the allocation is active. Verify the node’s host key and forwarding policy. |
 | Multiple jobs | Append the intended ID to `start`, `status` or `stop`. An explicit ID uses that job’s workspace. |

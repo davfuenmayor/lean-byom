@@ -59,7 +59,10 @@ new_api_key() {
 }
 
 probe() {
-  local url=$1 key=$2 seconds=${3:-10}
+  # A cold REPL may take tens of seconds, especially on shared storage.
+  local url=$1 key=$2 seconds=90
+  if [[ -n ${3:-} ]] && (( $3 < seconds )); then seconds=$3; fi
+  (( seconds > 0 )) || return 1
   curl -fsS --max-time "$((seconds + 5))" "$url/api/check" \
     -H "Authorization: Bearer $key" -H 'Content-Type: application/json' \
     -d '{"snippets":[{"id":"ready","code":"example : True := by trivial"}],"timeout":'"$seconds"'}' |
@@ -72,7 +75,7 @@ verify_lean() {
   if [[ "$action" == start ]]; then
     deadline=$((SECONDS + 135))
     for ((attempt=1; attempt<=60; attempt++)); do
-      if probe "$url" "$key" 2>/dev/null; then break; fi
+      if probe "$url" "$key" "$((deadline - SECONDS))" 2>/dev/null; then break; fi
       ((attempt < 60 && SECONDS + 2 < deadline)) ||
         fail "Public Lean verification failed. Run ./byom $provider_name status with the same access options."
       sleep 2

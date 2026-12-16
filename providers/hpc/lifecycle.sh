@@ -403,9 +403,7 @@ ssh "${ssh_args[@]}" -nNT -S none -o ExitOnForwardFailure=yes \
 tunnel=$!
 url="http://127.0.0.1:$local_port"
 while ((SECONDS < deadline)) && kill -0 "$tunnel" 2>/dev/null; do
-  # A cold REPL can spend tens of seconds reading Lake from shared storage.
-  remaining=$((deadline - SECONDS))
-  if probe "$url" "$key" "$((remaining < 90 ? remaining : 90))" 2>/dev/null; then
+  if probe "$url" "$key" "$((deadline - SECONDS))" 2>/dev/null; then
     echo "Slurm job $job is started."
     if [[ $action == status ]]; then
       echo "Lean in job $job answered through the SSH tunnel."

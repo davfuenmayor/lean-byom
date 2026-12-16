@@ -12,10 +12,18 @@ set -euo pipefail
 printf '%s\n' "$1 $2" >> "$CALLS"
 file="$STATE/lean.json"
 case "$1 $2" in
-  'machine list') jq -s '.' "$STATE"/*.json ;;
+  'machine list')
+    jq -s '.' "$STATE"/*.json
+    if [[ -f "$file" && $(jq -r .state "$file") == created ]]; then
+      if [[ ${MOCK_FAIL:-} == staging ]]; then
+        rm "$file"
+      else
+        jq '.state = "stopped"' "$file" > "$file.tmp"
+        mv "$file.tmp" "$file"
+      fi
+    fi ;;
   'machine wait'|'machine start'|'machine stop')
     [[ $3 == lean1 ]]
-    [[ ${MOCK_FAIL:-} != staging ]] || exit 1
     state=stopped
     [[ $2 != start ]] || state=started
     jq --arg state "$state" '.state = $state' "$file" > "$file.tmp"
@@ -66,9 +74,10 @@ if [[ ${PROBE_FAIL:-0} == 1 ]]; then
   printf '%s\n' '{"results":[{"id":"ready","time":0.1,"response":{"env":1,"messages":[{"severity":"error"}]}}]}'
   exit 0
 fi
-jq -e '.snippets == [{id:"ready",code:"example : True := by trivial"}]' <<< "${!#}" >/dev/null
+jq -e '.timeout == 90 and .snippets == [{id:"ready",code:"example : True := by trivial"}]' <<< "${!#}" >/dev/null
 printf '{"results":[{"id":"ready","time":0.1,"response":{"env":1}}]}\n'
 MOCK
+printf '#!/usr/bin/env bash\nexit 0\n' > "$tmp/bin/sleep"
 chmod +x "$tmp/bin/"*
 export PATH="$tmp/bin:$PATH" STATE="$tmp/state" CALLS="$tmp/calls" FLY_APP=test-app LEAN_API_KEY=test-key
 printf 'FlyV1 test-token\n' > "$tmp/fly.token"

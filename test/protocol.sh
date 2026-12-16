@@ -25,3 +25,4 @@ check Core
 check Incomplete
 check Prime
 check Broken
+check Slim

@@ -1,2 +1,5 @@
 [build]
   dockerfile = "../../server/Dockerfile"
+
+[build.args]
+  MATHLIB = "slim"

@@ -30,6 +30,11 @@ BYOM can submit commands without prompting.
 ssh -o BatchMode=yes helma 'bash -lc "squeue --me"'
 ```
 
+If SSH closes or stalls during login, run the same check against the
+other cluster if you have access. A successful gateway login only checks
+the first hop. Verify the login host before troubleshooting Slurm or Lean.
+Changing clusters also requires changing paths and partition settings.
+
 ## Choose shared storage
 
 On the login host, create a directory under `$WORK` and copy its absolute
@@ -45,10 +50,34 @@ mkdir -p "$WORK/byom" && cd "$WORK/byom" && pwd -P
 - **For temporary tests**, Fritz has purgeable `$FASTTMP`. On Helma we
   used shared `$HOME` after checking `quota -s`. Node-local `$TMPDIR`
   cannot serve as the workspace. See [FAU storage](https://doc.nhr.fau.de/data/filesystems/).
-- **Image size** was about 2.78 GB in our test. Allow room for the original
-  SIF and BYOM’s copy. For a registry pull, the conversion job may need
+- **SIF size** was 1.19 GB for slim on Fritz and 2.78 GB for full on
+  Helma. Budget twice the image size for a prebuilt SIF and BYOM’s copy.
+  For a registry pull, the conversion job may need
   `HTTPS_PROXY` and `HTTP_PROXY` set to `http://proxy.nhr.fau.de:80` in
   the cluster environment. See [FAU’s proxy guidance](https://doc.nhr.fau.de/faq/).
+
+## Convert a private image (optional)
+
+For private registries, run the conversion in a Slurm allocation under
+your own account. On the login host, change to your shared directory.
+Set `IMAGE` to the [slim image](../../server/README.md#mathlib-variants)
+by digest and place a temporary registry auth file named `auth.json` there.
+The example uses Fritz. On Helma change the partition to `preempt_cpu`.
+
+```sh
+export IMAGE='REGISTRY/IMAGE@sha256:DIGEST'
+sbatch --wait -N1 -n1 -c16 -p singlenode -t 00:12:00 -o convert.log <<'JOB'
+#!/bin/bash -l
+set -eu
+export HTTPS_PROXY=http://proxy.nhr.fau.de:80
+export HTTP_PROXY="$HTTPS_PROXY"
+apptainer pull --authfile "$PWD/auth.json" --disable-cache lean.sif "docker://$IMAGE"
+JOB
+```
+
+Check `convert.log`, remove the temporary auth file and use the absolute
+path to `lean.sif` in your profile. Give each new version a distinct filename
+so BYOM can tell when to stage a fresh copy. The worker needs no registry access.
 
 ## Run a short job
 
@@ -58,7 +87,7 @@ paths with the shared directory and your [BYOM image](README.md#2-configure-the-
 ```ini
 login=helma
 work-dir=/shared/your-directory/byom
-image=/shared/images/lean-byom.sif
+image=/shared/your-directory/byom/lean.sif
 partition=preempt_cpu
 cpus=8
 walltime=00:10:00
@@ -74,6 +103,8 @@ For [Fritz](https://doc.nhr.fau.de/clusters/fritz/), save a separate
 Fritz allocates a whole node even for this small request.
 
 Run these commands from the repository root. Leave `start` open.
+On Fritz the first proof took tens of seconds after the tunnel opened.
+Switching imports can also start a fresh REPL.
 
 ```sh
 ./byom hpc --config hpc.helma.conf create
@@ -87,6 +118,8 @@ repeat `start` with the job ID to reconnect.
 
 Use a second terminal to check the worker. When finished, cancel the job
 and remove the staged copy. Closing the tunnel alone leaves the job running.
+When Slurm releases the node, SSH may print `Broken pipe`. Verify with
+`status` and `squeue --me` before retrying.
 
 ```sh
 ./byom hpc --config hpc.helma.conf status

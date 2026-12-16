@@ -8,8 +8,15 @@ RUN git init /opt/kimina && cd /opt/kimina \
 
 # Kimina's setup uses matching REPL and Mathlib tags and rewrites Lake paths for offline use.
 ENV LEAN_SERVER_LEAN_VERSION=v4.26.0
-RUN bash /opt/kimina/setup.sh \
+ARG MATHLIB=full
+COPY server/kimina-setup.patch server/MathlibSlim.lean examples/Slim.lean /tmp/
+RUN git -C /opt/kimina apply /tmp/kimina-setup.patch \
+    && bash /opt/kimina/setup.sh \
     && find /mathlib4 -type d \( -name .git -o -name ir \) -prune -exec rm -r {} +
+
+RUN cd /mathlib4 && . /root/.elan/env \
+    && lake env lean --root=/tmp -o .lake/build/lib/lean/MathlibSlim.olean /tmp/MathlibSlim.lean \
+    && lake env lean /tmp/Slim.lean
 
 WORKDIR /opt/kimina
 COPY --from=ghcr.io/astral-sh/uv:0.9.26 /uv /usr/local/bin/uv

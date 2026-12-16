@@ -46,8 +46,8 @@ and `status`.
 
 ## 3. Create the worker
 
-Set `IMAGE` to an amd64 image built from the [server Dockerfile](../../server/Dockerfile)
-and published by digest. For a private image, export `BYOM_REGISTRY_AUTH_FILE`
+Choose [slim or full Mathlib](../../server/README.md#mathlib-variants).
+Set `IMAGE` to the published amd64 image by digest. For a private image, export `BYOM_REGISTRY_AUTH_FILE`
 with the path to a Podman auth file containing only that registry's credentials.
 BYOM copies it over SSH to a temporary file on the VM and deletes it after the pull.
 
