@@ -15,6 +15,7 @@ case "$1 $2" in
   'machine list') jq -s '.' "$STATE"/*.json ;;
   'machine wait'|'machine start'|'machine stop')
     [[ $3 == lean1 ]]
+    [[ ${MOCK_FAIL:-} != staging ]] || exit 1
     state=stopped
     [[ $2 != start ]] || state=started
     jq --arg state "$state" '.state = $state' "$file" > "$file.tmp"
@@ -92,6 +93,12 @@ if run create "$image"; then exit 1; fi
 [[ ! -e "$STATE/lean.json" ]]
 rm "$STATE/other.json"
 if run create 'registry.example/test-app:latest'; then exit 1; fi
+if MOCK_FAIL=staging run create "$image" --json > "$tmp/result" 2> "$tmp/error"; then exit 1; fi
+[[ ! -s "$tmp/result" ]]
+grep -Fq 'fly logs --app test-app --instance lean1 --no-tail' "$tmp/error"
+: > "$CALLS"
+run stop
+run destroy
 FLY_API_TOKEN=wrong "${byom[@]}" create "$image" --token "$tmp/fly.token"
 run create "$image"
 [[ $(grep -c '^machine create$' "$CALLS") == 1 ]]

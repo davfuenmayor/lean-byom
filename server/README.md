@@ -22,17 +22,23 @@ The [Dockerfile](Dockerfile) builds [Kimina at fb2393d](https://github.com/proje
 with Lean, the community REPL and Mathlib at v4.26.0. It uses Kimina's
 setup script and locked Python dependencies. Prisma uses Node during the
 remote build to generate Kimina's Python client. Node stays in the build
-stage. The deployer needs no local Node installation.
+stage. The runner needs no local Node installation.
 
 The [patch](kimina-split.patch) preserves imports such as
 `import Mathlib.Data.Nat.Prime.Basic`. Upstream expands these to the
 entire library. Kimina restores source positions using the original
 header length.
 
-The server listens on port 8000. `LEAN_SERVER_API_KEY` supplies the worker
-key. Fly terminates HTTPS and forwards port 8443 to 8000. The Fly profile
-uses one REPL with an 8 GiB virtual address-space limit on a 4 GiB Machine
-with no attached volume.
+## Runtime configuration
+
+Kimina listens on port 8000. Fly terminates TLS on port 8443. On Hetzner,
+Caddy terminates TLS on port 443 and forwards requests over loopback
+inside the same Podman pod.
+
+Both providers run one REPL. `LEAN_SERVER_MAX_REPL_MEM=8G` limits virtual
+address space. The [Fly Machine](../providers/fly/machine.json) has 4 GiB
+of RAM and the [Hetzner container](../providers/hetzner/stage.sh) has a
+3 GiB memory limit. BYOM passes the worker key as `LEAN_SERVER_API_KEY`.
 
 The API key controls access to the service. Lean code can execute commands,
 so run the worker for a person or group that trusts one another.

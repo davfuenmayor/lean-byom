@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root=$(cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-
 case "${1:-}" in
-  fly) shift; exec bash "$root/providers/fly/lifecycle.sh" "$@" ;;
-  -h|--help)
-    printf 'Usage: ./byom fly [create|start|stop|status|destroy] [OPTIONS] [--json]\nDefault command: start\nUse ./byom fly --help for options.\n'
-    ;;
+  -h|--help) printf 'Usage: ./byom PROVIDER [create|start|stop|status|destroy] [OPTIONS] [--json]\nProviders: fly, hetzner\nDefault command: start\nUse ./byom PROVIDER --help for options.\n'; exit 0 ;;
+  fly|hetzner) provider=$1; shift; exec bash "$root/providers/$provider/lifecycle.sh" "$@" ;;
   *) "$root/byom" --help >&2; exit 2 ;;
 esac

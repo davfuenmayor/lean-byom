@@ -1,66 +1,79 @@
-# Lean BYOM (Bring Your Own Machine for Lean)
+# Lean BYOM (Bring Your Own Machine)
 
-Lean BYOM runs a Lean proof-checking service on infrastructure you control.
-Send Lean source to Kimina's HTTP API and get back diagnostics, source
-positions, and proof holes. The image includes Lean 4.26.0 and prebuilt
-Mathlib for Linux amd64. [Examples](examples/README.md)
+Run Lean 4.26.0 with prebuilt Mathlib on infrastructure you control.
+Users submit Lean source to Kimina over HTTPS and receive diagnostics
+and proof results.
 
-## Run BYOM
+## Prepare the runner
 
-On Fly, supply an existing app. BYOM adds a Lean Machine to that app and
-manages its lifecycle.
+Choose a provider and follow its guide. The runner is the trusted Linux or
+macOS computer that runs BYOM. It needs Bash and standard Unix utilities.
+You can set up the provider account on another computer.
 
-Run BYOM on Linux or macOS with Bash, standard Unix utilities, the Fly CLI,
-`jq`, and `curl`. For a generated API key, install OpenSSL. The
-[Fly setup guide](providers/fly/README.md) covers account setup and remote
-image builds.
+| Setup guide | Access to prepare | Additional tools on the runner |
+| --- | --- | --- |
+| [Fly](providers/fly/README.md) | Existing app and app-scoped deploy token | Fly CLI, `curl` and `jq` |
+| [Hetzner Cloud](providers/hetzner/README.md) | Project and Read & Write token | `hcloud`, OpenSSH, `tar`, `curl` and `jq` |
 
-A worker is **created** or **destroyed**. A newly created worker is **stopped**.
-Repeating `create` with the same configuration leaves a **started** worker running.
+The current full Mathlib image runs on Hetzner. On Fly, it failed to
+unpack. See the [Fly guide](providers/fly/README.md) before building.
 
-Providers with automatic sleep can give more detail about a started worker.
-Fly reports **awake** or **asleep**. Traffic wakes a sleeping worker.
-After an explicit stop, run `start` to restore service.
+Use a published amd64 image pinned as `REGISTRY/IMAGE@sha256:DIGEST`.
+Fly can build the [server image](server/Dockerfile) remotely. The runner
+needs no local container runtime or Lean installation.
+Install OpenSSL on the runner to generate a key or supply `LEAN_API_KEY`.
 
-| Command | State it ensures |
+Use short-lived provider tokens. On Fly and Hetzner, `--token FILE`
+takes precedence over `FLY_API_TOKEN` or `HCLOUD_TOKEN`. BYOM prompts
+if neither is available.
+
+## Manage a worker
+
+Run `./byom PROVIDER COMMAND` from the repository root. Omitting the
+command runs `start`. Use `./byom PROVIDER --help` for options.
+
+The lifecycle commands request a state. Repeating `create` with the
+same settings preserves a running worker. Use `status` to inspect it.
+
+| Command | What happens |
 | --- | --- |
-| `create IMAGE` | Stages a pinned release. Stop an existing Machine before changing its image. |
-| `start` | Starts the worker and prints its URL and API key after an authenticated request succeeds. |
-| `stop` | Stops the Machine and keeps the staged release available. |
-| `status` | Reports the Machine state. Checks HTTPS and the API key when awake. |
-| `destroy` | Removes a stopped Machine created by Lean BYOM. |
+| `create IMAGE` | Stages the release. A new worker stays offline. Stop before changing the release. |
+| `start` | Starts or reuses the worker and prints verified credentials. |
+| `status` | Reports the state and checks a running worker without waking a sleeping one. |
+| `stop` | Takes the worker offline and keeps the release for the next start. |
+| `destroy` | Removes the stopped worker and its BYOM-managed resources. |
 
-Run commands as `./byom fly COMMAND` from the repo root. The default command
-is `start`. Run `./byom fly --help` for options. The Fly app, its public IPs,
-and the published image belong to account setup.
+A **started** Fly Machine can be **awake** or **asleep**. Traffic wakes
+it. After an explicit `stop`, only `start` restores service. On Hetzner,
+**billing continues while stopped**. Use `destroy` to delete the VM.
+
+## Give users access
+
+Share the HTTPS base `URL` and `API_KEY`. BYOM verifies them by checking a
+small proof. The key survives restarts and image updates. To choose the
+key yourself, set `LEAN_API_KEY` before the first `create`.
+
+Keep provider tokens and SSH keys with the operator. Share a worker only
+among users who trust each other. See the [examples](examples/README.md)
+and [server reference](server/README.md) for client requests.
 
 ## Automation
 
-Add `--json` to a lifecycle command for one JSON object on stdout. Progress
-goes to stderr. Use `jq` on the runner for this mode. Invalid arguments exit
-with code 2. A failed operation exits nonzero. Read credentials only after
-successful verification.
-
-On Fly, set `FLY_APP` or pass `--app NAME` to override it. Pass a token file
-with `--token FILE`, set `FLY_API_TOKEN`, or enter the token at the prompt.
+Add `--json` to send progress to stderr and one result to stdout. This
+requires `jq`. Check the exit code before reading credentials. The example
+queries a Fly app using the operator's token file.
 
 ```sh
-./byom fly status --app YOUR-APP --token fly.token --json
+./byom fly status --app YOUR-APP --token "$HOME/byom.token" --json
 ```
 
-A sleeping worker returns `{"state":"started","activity":"asleep"}`. An
-awake worker that passes the check also returns `url` and `api_key`.
-When settings differ from the Fly profile, `drift` lists the affected sections.
+A sleeping Machine returns `{"state":"started","activity":"asleep"}`.
+An authenticated result includes `url` and `api_key`. On Fly, `drift`
+lists settings that differ from the Machine profile.
 
-## Reference
-
-- [Server API and image](server/README.md)
-- [Fly setup and operation](providers/fly/README.md)
-- [Request examples](examples/README.md)
-- [Verification](test/README.md)
+See the [test guide](test/README.md) for local and live checks.
 
 ## License
 
-Lean BYOM uses the [MIT license](LICENSE). Kimina retains its
-[upstream MIT notice](server/KIMINA-LICENSE).
-
+[MIT](LICENSE) covers original code and documentation. Upstream projects
+retain their own licenses. See [Kimina’s MIT notice](server/KIMINA-LICENSE).

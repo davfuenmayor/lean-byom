@@ -1,29 +1,44 @@
 # Verification
 
-Run the lifecycle test from the repository root. It uses Fly and HTTP
-fixtures and requires Bash and `jq`.
+## Local checks
+
+Run these commands from the repository root with Bash, `jq` and OpenSSH.
+ShellCheck is optional. The provider tests run the CLI against local
+fixtures. They check repeated commands, ownership, failure recovery and
+resource state before and after each lifecycle pair.
 
 ```sh
+shellcheck -x byom providers/common.sh providers/*/*.sh test/*.sh
 bash test/fly.sh
-shellcheck -x byom providers/common.sh providers/fly/*.sh test/*.sh
+bash test/hetzner.sh
 ```
 
-The fixtures verify JSON output, ownership, route conflicts, configuration
-repair, credential recovery, and both lifecycle pairs.
+## Live protocol checks
 
-The image build checks that Kimina preserves a targeted Mathlib import
-and keeps the next command on line 3. On a live worker, verify those
-behaviors with the Prime and Broken examples.
+Use a running worker. Get its HTTPS URL and API key with `status`.
+From the repository root, run all four [examples](../examples/README.md)
+with Bash, `curl` and `jq`. The suite checks a valid proof, a targeted
+Mathlib import, an admitted proof and an error on line 3.
 
-For a running deployment, use `./byom fly status` with the same app and
-a valid Fly app token. For an awake Machine it sends a small proof
-to `/api/check` to verify authentication and REPL readiness. The
-[HTTP examples](../examples/README.md) cover actual proof checks,
-diagnostics, and proof holes.
-
-Run all four examples against an existing worker with `LEAN_URL` and
-`LEAN_API_KEY` set. The test checks the verdicts and the error on line 3.
-
-```sh
+```bash
+export LEAN_URL=https://YOUR-HOST
+read -rs -p 'API key: ' LEAN_API_KEY
+echo
+export LEAN_API_KEY
 bash test/protocol.sh
 ```
+
+## Live lifecycle checks
+
+Use a dedicated [Fly app](../providers/fly/README.md) or
+[Hetzner project](../providers/hetzner/README.md). Record the initial
+inventory. These checks create billable resources.
+
+1. Run `create` twice, then `destroy` twice. Compare the inventory with
+   the original. The operator's app or project stays in place.
+2. Create again. Run `start` twice and compare the credentials with
+   `status`. Run the protocol suite above.
+3. Run `stop` twice. Check that the worker is offline and retains its
+   configuration. On Fly, check that requests cannot wake it.
+4. Start again. Expect the same API key. Stop and destroy the
+   worker, then check the inventory again.

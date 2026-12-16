@@ -1,2 +1,45 @@
-/.env
-/*.token
+# Local credentials and operator state
+.env
+.env.*
+!.env.example
+*.token
+*.pem
+*.key
+*.p12
+*.pfx
+*.credentials
+credentials
+credentials.*
+id_rsa*
+id_ed25519*
+*.known_hosts
+.ssh/
+.fly/
+.hcloud/
+.byom/
+auth.json
+byom-lean-byom
+byom-lean-byom.pub
+
+# Builds and local test output
+.lake/
+*.olean
+*.olean.private
+*.olean.server
+*.ilean
+.venv/
+__pycache__/
+dist/
+*.log
+*.dump
+coverage/
+
+# Editors and OS metadata
+.DS_Store
+._*
+Thumbs.db
+.idea/
+.vscode/
+*~
+*.swp
+*.swo

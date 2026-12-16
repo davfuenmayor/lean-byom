@@ -14,11 +14,6 @@ usage() {
   exit "${1:-2}"
 }
 
-fail() {
-  echo "$*" >&2
-  exit 1
-}
-
 case "${1:-}" in create|start|stop|status|destroy) action=$1; shift ;; esac
 if [[ $action == create ]]; then
   case "${1:-}" in -h|--help) usage 0 ;; esac
@@ -48,14 +43,6 @@ FLY_API_TOKEN=$(read_token "$token_file" "${FLY_API_TOKEN:-}" 'Fly app deploy to
 [[ "$FLY_API_TOKEN" =~ ^FlyV1[[:blank:]][^[:space:]]+$ ]] || fail 'Expected the whole FlyV1 token'
 unset FLY_ACCESS_TOKEN
 export FLY_API_TOKEN
-
-probe() {
-  curl -fsS --max-time 15 "$url/api/check" \
-    -H "Authorization: Bearer $key" -H 'Content-Type: application/json' \
-    -d '{"snippets":[{"id":"ready","code":"example : True := by trivial"}],"timeout":10}' |
-    jq -e '.results | length == 1 and (.[0] | .id == "ready" and .error == null and
-      (.response.env | type == "number") and (.response.messages // [] | length == 0))' >/dev/null
-}
 
 select_machine() {
   local candidates
@@ -98,9 +85,10 @@ check_route() {
 wait_for_staging() {
   if [[ "$state" == created ]]; then
     echo "Waiting for Fly to prepare Machine $id..."
-    fly machine wait "$id" --app "$app" --state stopped --wait-timeout 5m
+    fly machine wait "$id" --app "$app" --state stopped --wait-timeout 5m ||
+      fail "Staging failed. Run fly logs --app $app --instance $id --no-tail to check the image pull."
     select_machine
-    [[ "$state" == stopped ]] || fail "Machine $instance did not finish staging."
+    [[ "$state" == stopped ]] || fail "Machine $id did not finish staging."
   fi
 }
 
@@ -112,7 +100,7 @@ cordon() {
 }
 
 prepare_probe() {
-  command -v curl >/dev/null || fail 'Required command: curl'
+  require_commands curl
   url="https://$app.fly.dev:8443"
   key=$(jq -r '.config.env.LEAN_SERVER_API_KEY // empty' <<< "$machine")
   [[ -n "$key" && "$key" != *[[:cntrl:]]* ]] || fail "Machine $id needs a valid LEAN_SERVER_API_KEY."
@@ -163,12 +151,7 @@ case "$action" in
     release_digest=${image##*@}
     if [[ -z "$id" ]]; then
       check_route
-      key=${LEAN_API_KEY:-}
-      if [[ -z "$key" ]]; then
-        command -v openssl >/dev/null || fail 'Set LEAN_API_KEY or install openssl to generate one.'
-        key=$(openssl rand -hex 24)
-      fi
-      [[ "$key" != *[[:cntrl:]]* ]] || fail "Invalid LEAN_API_KEY."
+      key=$(new_api_key)
       instance=$(write_machine) || fail "Could not confirm Machine creation. Check status before retrying."
     else
       wait_for_staging
@@ -266,21 +249,4 @@ case "$action" in
 esac
 
 echo "Machine $id in $app is started (awake)."
-if [[ "$action" == start ]]; then
-  deadline=$((SECONDS + 135))
-  for ((attempt=1; attempt<=60; attempt++)); do
-    if probe 2>/dev/null; then break; fi
-    ((attempt < 60 && SECONDS + 2 < deadline)) ||
-      fail "Public Lean verification failed. Run ./byom fly status with the same app and token."
-    sleep 2
-  done
-else
-  probe || fail "Authenticated Lean request failed for $url/api/check."
-  echo 'PASS: Public HTTPS and API key authentication.'
-fi
-
-if $json; then
-  result started awake "$url" "$key"
-else
-  printf '\n=== Lean server credentials ===\nURL=%s\nAPI_KEY=%s\n===============================\n' "$url" "$key"
-fi
+verify_lean fly "$action" "$url" "$key" awake

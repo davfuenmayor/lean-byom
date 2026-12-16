@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# Shared deployer input and output. Provider resources and lifecycle stay in their scripts.
+# Operator input, results and worker credentials.
+
+fail() {
+  echo "$*" >&2
+  exit 1
+}
 
 require_commands() {
   local command_name
   for command_name in "$@"; do
-    command -v "$command_name" >/dev/null || { echo "Required command: $command_name" >&2; exit 1; }
+    command -v "$command_name" >/dev/null || fail "Required command: $command_name"
   done
 }
 
@@ -41,4 +46,45 @@ result() {
     + (if $drift == "" then {} else {drift:($drift | split(", "))} end)
     + (if $activity == "" then {} else {activity:$activity} end)
     + (if $secret == "" then {} else {url:$url, api_key:$secret} end)' >&4
+}
+
+new_api_key() {
+  local value=${LEAN_API_KEY:-}
+  if [[ -z "$value" ]]; then
+    require_commands openssl
+    value=$(openssl rand -hex 24) || return
+  fi
+  [[ "$value" != *[[:cntrl:]]* ]] || { echo 'Invalid LEAN_API_KEY.' >&2; return 1; }
+  printf '%s' "$value"
+}
+
+probe() {
+  local url=$1 key=$2
+  curl -fsS --max-time 15 "$url/api/check" \
+    -H "Authorization: Bearer $key" -H 'Content-Type: application/json' \
+    -d '{"snippets":[{"id":"ready","code":"example : True := by trivial"}],"timeout":10}' |
+    jq -e '.results | length == 1 and (.[0] | .id == "ready" and .error == null and
+      (.response.env | type == "number") and (.response.messages // [] | length == 0))' >/dev/null
+}
+
+verify_lean() {
+  local provider_name=$1 action=$2 url=$3 key=$4 attempt deadline
+  if [[ "$action" == start ]]; then
+    deadline=$((SECONDS + 135))
+    for ((attempt=1; attempt<=60; attempt++)); do
+      if probe "$url" "$key" 2>/dev/null; then break; fi
+      ((attempt < 60 && SECONDS + 2 < deadline)) ||
+        fail "Public Lean verification failed. Run ./byom $provider_name status with the same access options."
+      sleep 2
+    done
+  else
+    probe "$url" "$key" || fail "Authenticated Lean request failed for $url/api/check."
+    echo 'PASS: Public HTTPS and API key authentication.'
+  fi
+
+  if $json; then
+    result started "${5:-}" "$url" "$key"
+  else
+    printf '\n=== Lean server credentials ===\nURL=%s\nAPI_KEY=%s\n===============================\n' "$url" "$key"
+  fi
 }

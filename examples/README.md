@@ -1,13 +1,16 @@
 # Check Lean files over HTTP
 
-Run the commands from the repository root with `curl` and `jq`. Set `LEAN_URL`
-to the worker's base URL and `LEAN_API_KEY` to the worker key. Give the
+Use the exact HTTPS URL and API key from the operator. Run these commands
+from the repository root with Bash, `curl` and `jq`. Replace the example URL,
+including the port if present, and enter the key at the prompt. Give the
 request a source file from this directory. The function below sends the file
 verbatim in the `code` field and reports the first result.
 
-```sh
+```bash
 export LEAN_URL='https://YOUR-APP.fly.dev:8443'
-# Set LEAN_API_KEY to your worker's key.
+read -rs -p 'API key: ' LEAN_API_KEY
+echo
+export LEAN_API_KEY
 curl -fsS "$LEAN_URL/health"
 
 check() {
@@ -28,7 +31,7 @@ check() {
 | [Broken.lean](Broken.lean) | A diagnostic with severity `error` on line 3. |
 | [Incomplete.lean](Incomplete.lean) | A proof hole from `sorry`. |
 
-```sh
+```bash
 check examples/Core.lean
 check examples/Prime.lean
 check examples/Broken.lean
@@ -46,7 +49,7 @@ statement and any axioms separately.
 Pass multiple entries in `snippets` and use `id` to match each result
 to its file. This example sends two proofs that use Lean's standard library.
 
-```sh
+```bash
 jq -n --rawfile core examples/Core.lean --rawfile hole examples/Incomplete.lean \
   '{snippets: [{id: "core", code: $core}, {id: "hole", code: $hole}]}' |
   curl -fsS "$LEAN_URL/api/check" \
