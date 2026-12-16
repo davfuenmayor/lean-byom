@@ -17,9 +17,22 @@ id_ed25519*
 .fly/
 .hcloud/
 .byom/
+.lean-byom/
 auth.json
 byom-lean-byom
 byom-lean-byom.pub
+
+# Local Slurm profiles, SSH settings and job artifacts
+hpc.conf
+hpc.*.conf
+hpc-*.conf
+ssh_config
+known_hosts
+known_hosts.old
+*.sif
+slurm-*.out
+slurm-*.err
+apptainer-cache/
 
 # Builds and local test output
 .lake/

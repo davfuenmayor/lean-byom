@@ -1,7 +1,7 @@
 # Lean BYOM (Bring Your Own Machine)
 
 Run Lean 4.26.0 with prebuilt Mathlib on infrastructure you control.
-Users submit Lean source to Kimina over HTTPS and receive diagnostics
+Users submit Lean source to Kimina over HTTPS or an SSH tunnel and receive diagnostics
 and proof results.
 
 ## Prepare the runner
@@ -14,13 +14,15 @@ You can set up the provider account on another computer.
 | --- | --- | --- |
 | [Fly](providers/fly/README.md) | Existing app and app-scoped deploy token | Fly CLI, `curl` and `jq` |
 | [Hetzner Cloud](providers/hetzner/README.md) | Project and Read & Write token | `hcloud`, OpenSSH, `tar`, `curl` and `jq` |
+| [Slurm](providers/hpc/README.md) ([FAU](providers/hpc/FAU.md)) | SSH access to login and compute nodes | OpenSSH, `curl` and `jq` |
 
-The current full Mathlib image runs on Hetzner. On Fly, it failed to
+The full Mathlib image runs on Hetzner and Slurm. On Fly, it failed to
 unpack. See the [Fly guide](providers/fly/README.md) before building.
 
 Use a published amd64 image pinned as `REGISTRY/IMAGE@sha256:DIGEST`.
 Fly can build the [server image](server/Dockerfile) remotely. The runner
-needs no local container runtime or Lean installation.
+needs no local container runtime or Lean installation. Slurm also accepts
+a shared SIF.
 Install OpenSSL on the runner to generate a key or supply `LEAN_API_KEY`.
 
 Use short-lived provider tokens. On Fly and Hetzner, `--token FILE`
@@ -49,9 +51,13 @@ it. After an explicit `stop`, only `start` restores service. On Hetzner,
 
 ## Give users access
 
-Share the HTTPS base `URL` and `API_KEY`. BYOM verifies them by checking a
+Share the base `URL` and `API_KEY`. BYOM verifies them by checking a
 small proof. The key survives restarts and image updates. To choose the
 key yourself, set `LEAN_API_KEY` before the first `create`.
+
+On Slurm, keep `./byom hpc start` running where the client can reach its
+loopback HTTP URL. Use `start JOB_ID` to reconnect. `status` verifies the
+worker through a temporary tunnel and omits credentials.
 
 Keep provider tokens and SSH keys with the operator. Share a worker only
 among users who trust each other. See the [examples](examples/README.md)
@@ -69,7 +75,8 @@ queries a Fly app using the operator's token file.
 
 A sleeping Machine returns `{"state":"started","activity":"asleep"}`.
 An authenticated result includes `url` and `api_key`. On Fly, `drift`
-lists settings that differ from the Machine profile.
+lists settings that differ from the Machine profile. On Slurm,
+`start --json` prints its result and keeps the tunnel open.
 
 See the [test guide](test/README.md) for local and live checks.
 

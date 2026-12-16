@@ -31,11 +31,14 @@ header length.
 
 ## Runtime configuration
 
-Kimina listens on port 8000. Fly terminates TLS on port 8443. On Hetzner,
+On Fly and Hetzner, Kimina listens on port 8000. Fly terminates TLS on port 8443. On Hetzner,
 Caddy terminates TLS on port 443 and forwards requests over loopback
 inside the same Podman pod.
 
-Both providers run one REPL. `LEAN_SERVER_MAX_REPL_MEM=8G` limits virtual
+On Slurm, Kimina binds a job-specific loopback port. SSH forwards it
+to a local HTTP endpoint on the runner.
+
+All providers run one REPL. `LEAN_SERVER_MAX_REPL_MEM=8G` limits virtual
 address space. The [Fly Machine](../providers/fly/machine.json) has 4 GiB
 of RAM and the [Hetzner container](../providers/hetzner/stage.sh) has a
 3 GiB memory limit. BYOM passes the worker key as `LEAN_SERVER_API_KEY`.

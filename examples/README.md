@@ -1,6 +1,7 @@
 # Check Lean files over HTTP
 
-Use the exact HTTPS URL and API key from the operator. Run these commands
+Use the URL and API key from the operator. On Slurm, keep the tunnel
+open and use the local HTTP URL. Run these commands
 from the repository root with Bash, `curl` and `jq`. Replace the example URL,
 including the port if present, and enter the key at the prompt. Give the
 request a source file from this directory. The function below sends the file

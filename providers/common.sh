@@ -59,10 +59,10 @@ new_api_key() {
 }
 
 probe() {
-  local url=$1 key=$2
-  curl -fsS --max-time 15 "$url/api/check" \
+  local url=$1 key=$2 seconds=${3:-10}
+  curl -fsS --max-time "$((seconds + 5))" "$url/api/check" \
     -H "Authorization: Bearer $key" -H 'Content-Type: application/json' \
-    -d '{"snippets":[{"id":"ready","code":"example : True := by trivial"}],"timeout":10}' |
+    -d '{"snippets":[{"id":"ready","code":"example : True := by trivial"}],"timeout":'"$seconds"'}' |
     jq -e '.results | length == 1 and (.[0] | .id == "ready" and .error == null and
       (.response.env | type == "number") and (.response.messages // [] | length == 0))' >/dev/null
 }
@@ -82,8 +82,13 @@ verify_lean() {
     echo 'PASS: Public HTTPS and API key authentication.'
   fi
 
+  print_credentials "$url" "$key" "${5:-}"
+}
+
+print_credentials() {
+  local url=$1 key=$2
   if $json; then
-    result started "${5:-}" "$url" "$key"
+    result started "${3:-}" "$url" "$key"
   else
     printf '\n=== Lean server credentials ===\nURL=%s\nAPI_KEY=%s\n===============================\n' "$url" "$key"
   fi
