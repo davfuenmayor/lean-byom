@@ -126,7 +126,7 @@ diff -r "$fixture/original" "$work"
 
 printf -v digest '%064d' 1
 oci="registry.example.org/lean-byom@sha256:$digest"
-"$root/byom" hpc create "$oci" > "$fixture/output"
+BYOM_OWNER=test-owner "$root/byom" hpc create "$oci" > "$fixture/output"
 "$root/byom" hpc create "$oci" > "$fixture/output"
 [[ $(cat "$fixture/pull") == "docker://$oci" ]]
 "$root/byom" hpc destroy
@@ -136,6 +136,8 @@ diff -r "$fixture/original" "$work"
 "$root/byom" hpc status > "$fixture/output"
 grep -Fq 'created (stopped)' "$fixture/output"
 "$root/byom" hpc status --json | jq -e '.state == "stopped"' >/dev/null
+"$root/byom" hpc status --inventory | jq -e '.state == "stopped" and (.id | length > 0)' >/dev/null
+if BYOM_OWNER=other "$root/byom" hpc destroy; then exit 1; fi
 cp -R "$work" "$fixture/staged"
 export LEAN_API_KEY=ignored-after-create
 "$root/byom" hpc create > "$fixture/output"

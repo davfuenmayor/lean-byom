@@ -96,3 +96,27 @@ print_credentials() {
     printf '\n=== Lean server credentials ===\nURL=%s\nAPI_KEY=%s\n===============================\n' "$url" "$key"
   fi
 }
+
+# Optional caller-supplied deployment identity, independent of display names.
+# shellcheck disable=SC2034
+inventory=false
+deployment=${BYOM_OWNER:-}
+[[ -z $deployment || $deployment =~ ^[a-z0-9][a-z0-9-]{0,40}$ ]] || fail 'Invalid BYOM_OWNER'
+
+check_deployment() {
+  [[ -z $deployment || $deployment == "$1" ]] || fail 'Deployment owner mismatch'
+}
+
+enable_inventory() {
+  [[ $1 == status ]] || fail 'Use status --inventory'
+  # Read by the provider after option parsing.
+  # shellcheck disable=SC2034
+  inventory=true
+  enable_json
+}
+
+inventory_result() {
+  jq -cn --arg id "$1" --arg state "$2" --arg activity "${3:-}" '
+    {state:$state, id:$id} + (if $activity == "" then {} else {activity:$activity} end)' >&4
+  exit 0
+}

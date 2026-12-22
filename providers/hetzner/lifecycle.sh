@@ -14,6 +14,7 @@ usage() {
   echo 'create requires IMAGE@sha256:DIGEST. Optional: --location LOCATION (fsn1) and --type TYPE (cx23).' >&2
   echo 'New server: choose --sslip or --hostname HOST. The default SSH key is ~/.ssh/byom-NAME.' >&2
   echo "Default server: $name. Token: --token FILE, HCLOUD_TOKEN, then prompt." >&2
+  echo 'Use status --inventory for passive JSON without credentials.'
   echo 'Use --json for one result on stdout and progress on stderr.' >&2
   exit "${1:-2}"
 }
@@ -29,6 +30,7 @@ fi
 while (($#)); do
   case "$1" in
     -h|--help) usage 0 2>&1 ;;
+    --inventory) enable_inventory "$action"; shift; continue ;;
     --json) enable_json; shift; continue ;;
     --sslip) [[ $action == create ]] || usage; sslip=true; shift; continue ;;
   esac
@@ -50,15 +52,36 @@ require_commands hcloud
 HCLOUD_TOKEN=$(read_token "$token_file" "${HCLOUD_TOKEN:-}" 'Hetzner project Read & Write token')
 export HCLOUD_TOKEN
 # Authenticate before creating local keys or cloud resources.
-servers=$(hcloud server list -o noheader -o columns=name)
+# Only an absent resource may be created. A failed lookup or foreign label is fatal.
+has_owned_resource() {
+  local kind=$1 target=${2:-$key_name} names owner
+  names=$(hcloud "$kind" list -o noheader -o columns=name) || exit 1
+  [[ $'\n'"$names"$'\n' == *$'\n'"$target"$'\n'* ]] || return 1
+  if [[ -n $deployment ]]; then
+    owner=$(hcloud "$kind" describe "$target" -o 'format={{index .Labels "byom-owner"}}') || exit 1
+    check_deployment "$owner"
+  fi
+  owner=$(hcloud "$kind" describe "$target" -o 'format={{index .Labels "lean-byom"}}') || exit 1
+  [[ $owner == "$name" ]] || fail "Refusing to manage unowned $kind: $target"
+}
+
 exists=false
 state=absent
 key_name="byom-$name"
-if [[ $'\n'"$servers"$'\n' == *$'\n'"$name"$'\n'* ]]; then
+labels=()
+if [[ -n $deployment ]]; then labels=(--label "byom-owner=$deployment"); fi
+if has_owned_resource server "$name"; then
   exists=true
-  owner=$(hcloud server describe "$name" -o 'format={{index .Labels "lean-byom"}}')
-  [[ "$owner" == "$name" ]] || { echo "Refusing to manage unowned server: $name" >&2; exit 1; }
   state=$(hcloud server describe "$name" -o 'format={{.Status}}')
+fi
+if $inventory; then
+  $exists || inventory_result "" destroyed
+  server_id=$(hcloud server describe "$name" -o 'format={{.ID}}')
+  case "$state" in
+    off) inventory_result "$server_id" stopped ;;
+    running) inventory_result "$server_id" started ;;
+    *) inventory_result "$server_id" "$state" ;;
+  esac
 fi
 if [[ $action == status ]]; then
   case "$state" in
@@ -69,16 +92,15 @@ if [[ $action == status ]]; then
   esac
 fi
 if [[ $action == destroy ]]; then
-  if $exists; then
-    [[ "$state" == off ]] || { echo "Stop $name before destroying the deployment." >&2; exit 1; }
-    hcloud server delete "$name"
-  fi
-  for resource in firewall ssh-key; do
-    names=$(hcloud "$resource" list -l "lean-byom=$name" -o noheader -o columns=name)
-    if [[ $'\n'"$names"$'\n' == *$'\n'"$key_name"$'\n'* ]]; then
-      hcloud "$resource" delete "$key_name"
-    fi
-  done
+  [[ $state == absent || $state == off ]] || fail "Stop $name before destroying the deployment."
+  # Check every owner before deleting anything. Missing resources are fine on retry.
+  firewall=false
+  ssh_key=false
+  if has_owned_resource firewall; then firewall=true; fi
+  if has_owned_resource ssh-key; then ssh_key=true; fi
+  if $exists; then hcloud server delete "$name"; fi
+  if $firewall; then hcloud firewall delete "$key_name"; fi
+  if $ssh_key; then hcloud ssh-key delete "$key_name"; fi
   result destroyed
   exit 0
 fi
@@ -124,14 +146,6 @@ requested_host() {
   fi
 }
 
-has_owned_resource() {
-  local names owner
-  names=$(hcloud "$1" list -o noheader -o columns=name) || exit 1
-  [[ $'\n'"$names"$'\n' == *$'\n'"$key_name"$'\n'* ]] || return 1
-  owner=$(hcloud "$1" describe "$key_name" -o 'format={{index .Labels "lean-byom"}}') || exit 1
-  [[ "$owner" == "$name" ]] || { echo "Refusing to reuse unowned $1: $key_name" >&2; exit 1; }
-}
-
 provision() {
   local architecture public_key existing
   require_commands ssh-keygen
@@ -141,12 +155,12 @@ provision() {
   if has_owned_resource ssh-key; then
     existing=$(hcloud ssh-key describe "$key_name" -o 'format={{.PublicKey}}')
     [[ "$existing" == "$public_key" ]] || { echo "SSH key $key_name already exists with different material" >&2; exit 1; }
-  else hcloud ssh-key create --name "$key_name" --public-key "$public_key" --label "lean-byom=$name" 2>&1; fi
+  else hcloud ssh-key create --name "$key_name" --public-key "$public_key" --label "lean-byom=$name" "${labels[@]}" 2>&1; fi
   if ! has_owned_resource firewall; then
-    hcloud firewall create --name "$key_name" --rules-file "$root/providers/hetzner/firewall.json" --label "lean-byom=$name" 2>&1
+    hcloud firewall create --name "$key_name" --rules-file "$root/providers/hetzner/firewall.json" --label "lean-byom=$name" "${labels[@]}" 2>&1
   fi
   hcloud server create --name "$name" --location "$location" --type "$type" --image ubuntu-24.04 \
-    --start-after-create=false --ssh-key "$key_name" --firewall "$key_name" --label "lean-byom=$name" 2>&1
+    --start-after-create=false --ssh-key "$key_name" --firewall "$key_name" --label "lean-byom=$name" "${labels[@]}" 2>&1
 }
 
 key=

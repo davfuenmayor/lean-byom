@@ -13,6 +13,7 @@ printf '%s\n' "$1 $2" >> "$CALLS"
 file="$STATE/lean.json"
 case "$1 $2" in
   'machine list')
+    if [[ ${MOCK_FAIL:-} == empty ]]; then exit 0; fi
     jq -s '.' "$STATE"/*.json
     if [[ -f "$file" && $(jq -r .state "$file") == created ]]; then
       if [[ ${MOCK_FAIL:-} == staging ]]; then
@@ -108,7 +109,17 @@ grep -Fq 'fly logs --app test-app --instance lean1 --no-tail' "$tmp/error"
 : > "$CALLS"
 run stop
 run destroy
-FLY_API_TOKEN=wrong "${byom[@]}" create "$image" --token "$tmp/fly.token"
+BYOM_OWNER=fixture FLY_API_TOKEN=wrong "${byom[@]}" create "$image" --token "$tmp/fly.token"
+BYOM_OWNER=fixture run status --inventory | jq -e '.state == "stopped" and (.id | length > 0)' >/dev/null
+# Empty responses and in-progress deletions cannot confirm removal.
+if MOCK_FAIL=empty run status --inventory > "$tmp/result-empty"; then exit 1; fi
+[[ ! -s "$tmp/result-empty" ]]
+cp "$STATE/lean.json" "$tmp/original-machine"
+jq '.state="destroying"' "$tmp/original-machine" > "$STATE/lean.json"
+BYOM_OWNER=fixture run status --inventory | jq -e '.state == "destroying" and .id != ""' >/dev/null
+if BYOM_OWNER=fixture run create "$image"; then exit 1; fi
+cp "$tmp/original-machine" "$STATE/lean.json"
+if BYOM_OWNER=other run destroy; then exit 1; fi
 run create "$image"
 [[ $(grep -c '^machine create$' "$CALLS") == 1 ]]
 jq -e '.state == "stopped"' "$STATE/lean.json" >/dev/null

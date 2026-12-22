@@ -81,6 +81,19 @@ lists settings that differ from the Machine profile. On Slurm,
 
 See the [test guide](test/README.md) for local and live checks.
 
+## Automation
+
+Use `status --inventory` with the usual target options for JSON containing
+`state`, `id` and optional `activity`. This skips worker probes and omits
+credentials. For Slurm select a workspace. On Fly, `destroying` still has
+a Machine ID. Wait for `destroyed` with an empty ID before replacing it.
+On Hetzner, inventory describes the VM. Retry an interrupted `destroy`
+to remove the deployment’s remaining firewall and SSH key.
+
+Set `BYOM_OWNER` to a unique lowercase identifier before creation and pass
+it on every invocation to detect an unexpected deployment. The marker
+guards against mistakes. Provider credentials still control access.
+
 ## License
 
 [MIT](LICENSE) covers original code and documentation. Upstream projects

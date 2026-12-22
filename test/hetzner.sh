@@ -18,7 +18,10 @@ case "$1 $2" in
   'ssh-key create'|'firewall create')
     [[ "$*" == *'--label lean-byom=lean-byom'* ]]
     touch "$p/$1" ;;
-  'ssh-key describe') ssh-keygen -y -f "$MOCK_STATE/key" ;;
+  'firewall describe'|'ssh-key describe')
+    if [[ "$*" == *byom-owner* ]]; then echo fixture; exit 0; fi
+    if [[ "$*" == *Labels* ]]; then echo "${MOCK_RESOURCE_OWNER:-lean-byom}"; exit 0; fi
+    ssh-keygen -y -f "$MOCK_STATE/key" ;;
   'ssh-key delete'|'firewall delete') rm "$p/$1" ;;
   'server create')
     [[ "$*" == *'--start-after-create=false'* && "$*" == *'--firewall byom-lean-byom'* ]]
@@ -33,6 +36,8 @@ case "$1 $2" in
   'server poweron') echo running > "$p/power" ;;
   'server describe')
     case "$*" in
+      *byom-owner*) echo fixture ;;
+      *ID*) echo 101 ;;
       *Labels*) echo "${MOCK_OWNER:-lean-byom}" ;;
       *PublicNet*) echo 203.0.113.10 ;;
       *Status*) cat "$p/power" ;;
@@ -78,6 +83,9 @@ if MOCK_ARCH=arm run create "$image" --sslip > "$tmp/result" 2>&1; then exit 1; 
 [[ -z $(ls -A "$tmp/provider") ]]
 # Deliver the same deployment twice, then remove exactly the provider resources it created.
 HCLOUD_TOKEN=invalid run create "$image" --sslip --token "$tmp/token with spaces" > "$tmp/result"
+BYOM_OWNER=fixture run status --inventory | jq -e '.state == "stopped" and .id == "101"' >/dev/null
+if MOCK_RESOURCE_OWNER=foreign run destroy; then exit 1; fi
+if BYOM_OWNER=foreign run destroy; then exit 1; fi
 [[ $(cat "$tmp/provider/power") == off && ! -f "$tmp/provider/serving" ]]
 grep -Fq "BYOM_IMAGE=$image" "$tmp/provider/env"
 grep -Fxq stage.sh "$tmp/archive"
@@ -124,4 +132,11 @@ if grep -q '^API_KEY=' "$tmp/result"; then exit 1; fi
 run stop
 run destroy
 [[ -z $(ls -A "$tmp/provider") && -s "$tmp/key" ]]
+# Retry after VM deletion succeeded but firewall and key deletion did not.
+touch "$tmp/provider/firewall" "$tmp/provider/ssh-key"
+if MOCK_RESOURCE_OWNER=foreign run destroy; then exit 1; fi
+if BYOM_OWNER=foreign run destroy; then exit 1; fi
+[[ -e "$tmp/provider/firewall" && -e "$tmp/provider/ssh-key" ]]
+BYOM_OWNER=fixture run destroy
+[[ -z $(ls -A "$tmp/provider") ]]
 echo 'Hetzner create/destroy and start/stop pairs passed.'

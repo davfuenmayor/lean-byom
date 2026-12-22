@@ -10,6 +10,7 @@ usage() {
   echo 'Usage: ./byom fly [create IMAGE|start|stop|status|destroy] [--app NAME] [--instance ID] [--token FILE] [--json]'
   echo 'Set --app NAME or FLY_APP. Token: --token FILE, FLY_API_TOKEN, then prompt.'
   echo 'create requires IMAGE@sha256:DIGEST. Optional: --region REGION (default: fra).'
+  echo 'Use status --inventory for passive JSON without credentials.'
   echo 'Use --json for one result on stdout and progress on stderr.'
   exit "${1:-2}"
 }
@@ -24,6 +25,7 @@ fi
 while (($#)); do
   case "$1" in
     -h|--help) usage 0 ;;
+    --inventory) enable_inventory "$action"; shift; continue ;;
     --json) enable_json; shift; continue ;;
   esac
   [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || usage >&2
@@ -46,9 +48,9 @@ export FLY_API_TOKEN
 
 select_machine() {
   local candidates
-  machines=$(fly machine list --app "$app" --json | jq -c '
+  machines=$(fly machine list --app "$app" --json | jq -ec '
     if type == "array" or . == null then
-      [.[]? | select(.state != "destroyed" and .state != "destroying")]
+      [.[]? | select(.state != "destroyed")]
     else error("Expected Fly Machine list") end')
   candidates=$(jq -c --arg id "$instance" '
     [.[] | select(($id == "" or .id == $id) and .config.metadata.lean_byom == "true")]
@@ -69,6 +71,9 @@ select_machine() {
     esac
   fi
   state=$(jq -r '.state // empty' <<< "$machine")
+  if [[ $state == destroying && $action != status ]]; then
+    fail "Machine $id is still being destroyed. Check status and retry."
+  fi
   cordoned=$(jq -r '.cordoned // false' <<< "$machine")
 }
 
@@ -131,6 +136,7 @@ write_machine() {
     ((.config // {}) * $profile[0]) as $config |
     {skip_launch:true, skip_service_registration:true, config:$config} +
     (if .id then {} else {name:"lean-byom", region:$region} end) |
+    (if (env.BYOM_OWNER // "") != "" then .config.metadata.byom_owner = env.BYOM_OWNER else . end) |
     .config.image = $image |
     .config.metadata.lean_byom_release = $digest |
     if $key != "" then .config.env.LEAN_SERVER_API_KEY = $key else . end
@@ -141,6 +147,17 @@ write_machine() {
 }
 
 select_machine
+if [[ -n $id && -n $deployment ]]; then
+  check_deployment "$(jq -r '.config.metadata.byom_owner // empty' <<< "$machine")"
+fi
+if $inventory; then
+  case "$state" in
+    "") inventory_result "" destroyed ;;
+    suspended) inventory_result "$id" started asleep ;;
+    started) inventory_result "$id" started awake ;;
+    *) inventory_result "$id" "$state" ;;
+  esac
+fi
 # Keep subsequent reads pinned to the original target.
 instance=$id
 drift=''

@@ -13,6 +13,7 @@ If you omit JOB_ID, BYOM selects the only active job in the workspace.
 Start submits a new job if there is no active one.
 
 Options:
+  --inventory             Passive status as JSON without credentials
   --json                  Print one JSON result and send progress to stderr
   --login HOST            SSH alias or [user@]hostname for the Slurm login node
   --image IMAGE           Image for create: absolute shared SIF or pinned OCI reference
@@ -99,6 +100,7 @@ image=${requested_image:-${BYOM_HPC_IMAGE:-$image}}
 while (($#)); do
   case "$1" in
     -h|--help) usage ;;
+    --inventory) enable_inventory "$action"; shift; continue ;;
     --json) enable_json; shift; continue ;;
     --srun)
       [[ $action == start ]] || usage 2 >&2
@@ -181,12 +183,23 @@ staged_image() {
 }
 
 require_commands ssh
-if [[ $action == create || $action == destroy ]]; then
+if [[ -z $job ]]; then
   workspace
-  printf -v check_owner 'if test -L %q; then echo foreign; elif test -f %q; then echo owned; elif test -e %q; then echo foreign; fi' \
-    "$work" "$work/.owned" "$work"
+elif [[ -n $deployment ]] || $inventory; then
+  fail 'Deployment inventory and ownership require workspace selection'
+fi
+if [[ $action == create || $action == destroy || -n $deployment ]] || $inventory; then
+  printf -v check_owner 'if test -L %q; then echo foreign; elif test -f %q; then printf owned:; cat %q; elif test -e %q; then echo foreign; fi' \
+    "$work" "$work/.owned" "$work/.owned" "$work"
   ownership=$(remote "$check_owner")
-  [[ "$ownership" != foreign ]] || { echo "Refusing to manage $work without a BYOM ownership marker." >&2; exit 1; }
+  [[ "$ownership" != foreign ]] || fail "Refusing to manage $work without a BYOM ownership marker."
+  if [[ -n $ownership ]]; then
+    check_deployment "${ownership#owned:}"
+  elif [[ -n $deployment && $action == start ]]; then
+    fail 'Missing owned deployment'
+  fi
+fi
+if [[ $action == create || $action == destroy ]]; then
   if [[ $action == destroy && -z "$ownership" ]]; then
     echo "No deployment in $work."
     result destroyed
@@ -223,7 +236,7 @@ if [[ $action == create || $action == destroy ]]; then
     exit 0
   fi
   if [[ -z "$ownership" ]]; then
-    printf -v claim 'mkdir -m 700 -- %q && touch -- %q' "$work" "$work/.owned"
+    printf -v claim 'mkdir -m 700 -- %q && echo %q > %q' "$work" "$deployment" "$work/.owned"
     remote "$claim" || fail "Cannot create $work. Check quota and permissions or set --work-dir to writable shared storage."
   fi
   printf -v key_path '%q' "$work/api-key"
@@ -258,14 +271,25 @@ workspace_jobs() {
 }
 
 if [[ -z "$job" ]]; then
-  workspace
   ids=$(workspace_jobs)
   if [[ "$ids" == *$'\n'* ]]; then
     echo "Choose a job ID for ./byom hpc $action. Active jobs in $work:" >&2
     printf '%s\n' "$ids" >&2
     exit 1
   fi
+  if [[ -n $deployment && -n $ids && -z $ownership ]]; then fail 'Job without deployment marker'; fi
   job=$ids
+fi
+if $inventory; then
+  if [[ -n $job ]]; then inventory_result "$login:$work" started; fi
+  [[ -n $ownership ]] || inventory_result "" destroyed
+  staged_image
+  if [[ -n $staged_path ]]; then
+    printf -v check_image 'if test -s %q; then echo ready; fi' "$staged_path"
+    available=$(remote "$check_image")
+    if [[ $available == ready ]]; then inventory_result "$login:$work" stopped; fi
+  fi
+  inventory_result "$login:$work" incomplete
 fi
 if [[ -z "$job" && $action != start ]]; then
   staged_image
@@ -429,6 +453,10 @@ while ((SECONDS < deadline)) && kill -0 "$tunnel" 2>/dev/null; do
   fi
   if kill -0 "$tunnel" 2>/dev/null; then sleep 5; fi
 done
-echo "Could not authenticate through the SSH tunnel for job $job. Check the SSH output and Slurm log." >&2
+if kill -0 "$tunnel" 2>/dev/null; then
+  echo "Worker verification timed out for job $job. Check the Slurm log." >&2
+else
+  echo "SSH to $node closed before worker verification. Check node access while job $job is allocated." >&2
+fi
 reconnect_hint
 exit 1
